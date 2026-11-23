@@ -141,4 +141,9 @@
     <string name="delete_pack">Delete pack</string>
     <string name="delete_pack_q">Delete this pack and its %1$d stickers?</string>
     <string name="pro_active">You already have Pro. Thanks!</string>
+    <string name="bf_label">BLACK FRIDAY</string>
+    <string name="offer_label">SPECIAL OFFER</string>
+    <string name="offer_title">Pro at %1$d%% off</string>
+    <string name="offer_until">Until %1$s</string>
+    <string name="see_price">See price</string>
 </resources>

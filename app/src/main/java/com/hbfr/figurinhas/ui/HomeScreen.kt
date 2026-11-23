@@ -79,6 +79,7 @@ fun HomeScreen(
     onPro: () -> Unit,
     onAbout: () -> Unit,
     onNewPack: () -> Unit,
+    proDiscount: Int? = null,
 ) {
     var renaming by remember { mutableStateOf<Pack?>(null) }
     var viewing by remember { mutableStateOf<StoredSticker?>(null) }
@@ -97,6 +98,12 @@ fun HomeScreen(
                 TextButton(onClick = onPro) {
                     Text((if (isPro) "★ " else "♛ ") + stringResource(R.string.pro_badge), color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge)
+                    if (!isPro && proDiscount != null) {
+                        Spacer(Modifier.width(6.dp))
+                        Text("-$proDiscount%", style = MaterialTheme.typography.labelMedium, color = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(com.hbfr.figurinhas.ui.theme.GlowPink)
+                                .padding(horizontal = 6.dp, vertical = 2.dp))
+                    }
                 }
                 Box {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }

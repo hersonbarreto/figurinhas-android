@@ -15,8 +15,8 @@ android {
         applicationId = "com.hbfr.figurinhas"
         minSdk = 28
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.1"
         // O ContentProvider que o WhatsApp lê. O WhatsApp exige este formato.
         manifestPlaceholders["contentProviderAuthority"] = "com.hbfr.figurinhas.stickercontentprovider"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }

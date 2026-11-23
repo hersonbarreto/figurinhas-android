@@ -141,4 +141,9 @@
     <string name="delete_pack">Apagar pacote</string>
     <string name="delete_pack_q">Apagar o pacote e as %1$d figurinhas dele?</string>
     <string name="pro_active">Você já tem o Pro. Obrigado!</string>
+    <string name="bf_label">BLACK FRIDAY</string>
+    <string name="offer_label">OFERTA ESPECIAL</string>
+    <string name="offer_title">Pro com %1$d%% de desconto</string>
+    <string name="offer_until">Até %1$s</string>
+    <string name="see_price">Ver preço</string>
 </resources>

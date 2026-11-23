@@ -141,4 +141,9 @@
     <string name="delete_pack">Borrar paquete</string>
     <string name="delete_pack_q">¿Borrar el paquete y sus %1$d stickers?</string>
     <string name="pro_active">Ya tienes Pro. ¡Gracias!</string>
+    <string name="bf_label">BLACK FRIDAY</string>
+    <string name="offer_label">OFERTA ESPECIAL</string>
+    <string name="offer_title">Pro con %1$d%% de descuento</string>
+    <string name="offer_until">Hasta %1$s</string>
+    <string name="see_price">Ver precio</string>
 </resources>

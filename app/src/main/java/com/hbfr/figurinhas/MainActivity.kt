@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
                 var paywall by remember { mutableStateOf<com.hbfr.figurinhas.purchases.PaywallReason?>(null) }
                 var about by remember { mutableStateOf(false) }
                 val isPro by purchases.isPro.collectAsStateWithLifecycle()
+                val offer by purchases.offer.collectAsStateWithLifecycle()
                 val names = com.hbfr.figurinhas.data.StickerStore.DefaultNames(
                     stringResource(R.string.default_pack), stringResource(R.string.default_pack_animated), stringResource(R.string.numbered_pack))
                 fun overLimit() = !isPro && state.stickers.size >= com.hbfr.figurinhas.purchases.PurchaseManager.FREE_STICKER_LIMIT
@@ -160,6 +161,7 @@ class MainActivity : ComponentActivity() {
                                     isPro = isPro,
                                     onPro = { paywall = com.hbfr.figurinhas.purchases.PaywallReason.General },
                                     onAbout = { about = true },
+                                    proDiscount = offer?.percent,
                                     onNewPack = {
                                         if (!isPro) paywall = com.hbfr.figurinhas.purchases.PaywallReason.Packs else store.createPack(names)
                                     },

@@ -38,6 +38,18 @@ class PurchaseManager(context: Context) : PurchasesUpdatedListener {
 
     enum class Outcome { Purchased, Pending, Cancelled, Failed }
 
+    /**
+     * Oferta que a tela mostra e a compra usa. [fullPrice] e [percent] só existem quando há desconto
+     * (ex.: oferta "bf-490" da Black Friday). [endsAt] vem da janela de validade da oferta, se houver.
+     */
+    data class Offer(
+        val price: String, val fullPrice: String?, val percent: Int?,
+        val offerId: String?, val token: String, val endsAt: Long?,
+    ) {
+        val discounted get() = fullPrice != null
+        val isBlackFriday get() = offerId?.startsWith("bf") == true
+    }
+
     private val prefs = context.getSharedPreferences("pro", Context.MODE_PRIVATE)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val client = BillingClient.newBuilder(context)
@@ -49,8 +61,8 @@ class PurchaseManager(context: Context) : PurchasesUpdatedListener {
     private val testUnlock = MutableStateFlow(BuildConfig.TEST_UNLOCK && prefs.getBoolean("testUnlock", false))
     private val _isPro = MutableStateFlow(owned.value || testUnlock.value)
     val isPro: StateFlow<Boolean> = _isPro
-    private val _price = MutableStateFlow<String?>(null)
-    val price: StateFlow<String?> = _price
+    private val _offer = MutableStateFlow<Offer?>(null)
+    val offer: StateFlow<Offer?> = _offer
     private val _storeError = MutableStateFlow(false)
     val storeError: StateFlow<Boolean> = _storeError
     private var details: ProductDetails? = null
@@ -88,7 +100,7 @@ class PurchaseManager(context: Context) : PurchasesUpdatedListener {
             QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT_ID).setProductType(BillingClient.ProductType.INAPP).build()
         )).build())
         details = pd.productDetailsList?.firstOrNull()
-        _price.value = details?.oneTimePurchaseOfferDetails?.formattedPrice
+        _offer.value = details?.let { pickOffer(it) }
         _storeError.value = details == null
         val res = client.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build())
         if (res.billingResult.responseCode == BillingClient.BillingResponseCode.OK) {
@@ -100,7 +112,8 @@ class PurchaseManager(context: Context) : PurchasesUpdatedListener {
     fun purchase(activity: Activity, onResult: (Outcome) -> Unit) {
         val d = details ?: run { onResult(Outcome.Failed); return }
         val params = BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(
-            BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d).build()
+            BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(d)
+                .apply { _offer.value?.token?.let { setOfferToken(it) } }.build()
         )).build()
         pendingResult = onResult
         val r = client.launchBillingFlow(activity, params)
@@ -109,6 +122,37 @@ class PurchaseManager(context: Context) : PurchasesUpdatedListener {
             onResult(if (r.responseCode == BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) Outcome.Purchased.also { scope.launch { refresh() } } else Outcome.Failed)
         }
     }
+
+    /**
+     * Escolhe a oferta: "bf-490" se vier, senão a mais barata. Não usar só getOneTimePurchaseOfferDetails()
+     * (singular), que devolve o preço cheio e ignora os descontos.
+     */
+    private fun pickOffer(d: ProductDetails): Offer? {
+        val list = d.oneTimePurchaseOfferDetailsList?.takeIf { it.isNotEmpty() }
+            ?: listOfNotNull(d.oneTimePurchaseOfferDetails)
+        if (list.isEmpty()) return null
+        val chosen = list.firstOrNull { it.offerId == "bf-490" } ?: list.minBy { it.priceAmountMicros }
+        val base = list.firstOrNull { it.offerId == null && it.discountDisplayInfo == null } ?: list.maxBy { it.priceAmountMicros }
+        val discount = chosen.discountDisplayInfo
+        val hasDiscount = discount != null || chosen.priceAmountMicros < base.priceAmountMicros
+        val full = when {
+            !hasDiscount -> null
+            base !== chosen && base.priceAmountMicros > chosen.priceAmountMicros -> base.formattedPrice
+            chosen.fullPriceMicros != null -> formatMicros(chosen.fullPriceMicros!!, chosen.priceCurrencyCode)
+            else -> null
+        }
+        val pct = discount?.percentageDiscount ?: if (full != null && base.priceAmountMicros > 0)
+            Math.round((1 - chosen.priceAmountMicros.toDouble() / base.priceAmountMicros) * 100).toInt() else null
+        val token = chosen.offerToken ?: return null
+        return Offer(chosen.formattedPrice.orEmpty(), full, pct?.takeIf { full != null && it > 0 }, chosen.offerId,
+            token, chosen.validTimeWindow?.endTimeMillis)
+    }
+
+    private fun formatMicros(micros: Long, currency: String): String = runCatching {
+        java.text.NumberFormat.getCurrencyInstance(java.util.Locale.getDefault()).apply {
+            this.currency = java.util.Currency.getInstance(currency)
+        }.format(micros / 1_000_000.0)
+    }.getOrDefault("")
 
     override fun onPurchasesUpdated(r: BillingResult, purchases: MutableList<Purchase>?) {
         val cb = pendingResult; pendingResult = null
