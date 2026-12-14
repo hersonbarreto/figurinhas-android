@@ -146,4 +146,27 @@
     <string name="offer_title">Pro at %1$d%% off</string>
     <string name="offer_until">Until %1$s</string>
     <string name="see_price">See price</string>
+    <string name="tab_sound">Sound</string>
+    <string name="pro_title_sound">Stickers with sound are Pro</string>
+    <string name="pro_f5">Stickers with sound</string>
+    <string name="pro_f5d">Your voice, a song or the video\'s own sound</string>
+    <string name="sound_title">Sound</string>
+    <string name="sound_body">Plays when someone taps the sticker. Up to 10 seconds.</string>
+    <string name="sound_from_video">Video sound</string>
+    <string name="sound_record">Record voice</string>
+    <string name="sound_file">Choose audio</string>
+    <string name="sound_recording">Recording… %1$s</string>
+    <string name="sound_stop">Stop</string>
+    <string name="sound_play">Play</string>
+    <string name="sound_remove">Remove sound</string>
+    <string name="sound_video_hint">Follows the clip and speed you chose.</string>
+    <string name="sound_range">Part of the audio</string>
+    <string name="sound_no_audio">This video has no sound</string>
+    <string name="sound_error">Couldn\'t read this audio</string>
+    <string name="sound_mic_denied">Allow the microphone to record your voice</string>
+    <string name="sound_badge">With sound</string>
+    <string name="sound_needs_update">Sound needs an updated WhatsApp. Older versions add the stickers without sound.</string>
+    <string name="sound_selected_video">Using the video sound</string>
+    <string name="sound_selected_recorded">Recorded voice · %1$s</string>
+    <string name="sound_selected_file">Audio · %1$s</string>
 </resources>

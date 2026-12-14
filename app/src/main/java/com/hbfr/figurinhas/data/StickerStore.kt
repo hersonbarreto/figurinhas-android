@@ -14,8 +14,11 @@ data class StoredSticker(
     val emojis: List<String>,
     val createdAt: Long,
     val packId: String?,
+    /** Tem som (arquivo $id.opus ao lado da figurinha). */
+    val sound: Boolean = false,
 ) {
     val fileName get() = "$id.webp"
+    val soundFileName get() = if (sound) "$id.opus" else null
 }
 
 data class StoredPack(
@@ -75,10 +78,11 @@ class StickerStore(context: Context) {
         set(v) { prefs.edit().putString("lastPackId", v).apply() }
 
     fun stickerFile(s: StoredSticker) = File(stickerDir, s.fileName)
+    fun soundFile(s: StoredSticker) = File(stickerDir, "${s.id}.opus")
     fun trayFile(packId: String) = File(trayDir, trayName(packId))
 
     @Synchronized
-    fun add(webp: ByteArray, animated: Boolean, emojis: List<String>, packId: String?, defaultNames: DefaultNames): StoredSticker {
+    fun add(webp: ByteArray, animated: Boolean, emojis: List<String>, packId: String?, defaultNames: DefaultNames, sound: ByteArray? = null): StoredSticker {
         var st = _state.value
         val target = packId?.takeIf { canHold(st, it, animated) } ?: run {
             val (id, newState) = suggestedOrNewPack(st, animated, defaultNames)
@@ -86,7 +90,9 @@ class StickerStore(context: Context) {
             id
         }
         val s = StoredSticker(UUID.randomUUID().toString().lowercase(), animated,
-            emojis.take(WhatsAppLimits.MAX_EMOJIS).ifEmpty { listOf(DEFAULT_EMOJI) }, System.currentTimeMillis(), target)
+            emojis.take(WhatsAppLimits.MAX_EMOJIS).ifEmpty { listOf(DEFAULT_EMOJI) }, System.currentTimeMillis(), target,
+            sound = sound != null)
+        sound?.let { soundFile(s).writeBytes(it) }
         File(stickerDir, s.fileName).writeBytes(webp)
         val packs = st.packs.map { if (it.id == target) it.copy(animated = animated, version = it.version + 1) else it }
         commit(StoreState(st.stickers + s, packs))
@@ -98,6 +104,7 @@ class StickerStore(context: Context) {
     fun delete(s: StoredSticker) {
         val st = _state.value
         stickerFile(s).delete()
+        soundFile(s).delete()
         val packs = st.packs.map { if (it.id == s.packId) it.copy(version = it.version + 1) else it }
         commit(StoreState(st.stickers.filter { it.id != s.id }, packs))
     }
@@ -115,7 +122,7 @@ class StickerStore(context: Context) {
     @Synchronized
     fun deletePack(packId: String) {
         val st = _state.value
-        st.stickers.filter { it.packId == packId }.forEach { stickerFile(it).delete() }
+        st.stickers.filter { it.packId == packId }.forEach { stickerFile(it).delete(); soundFile(it).delete() }
         trayFile(packId).delete()
         commit(StoreState(st.stickers.filter { it.packId != packId }, st.packs.filter { it.id != packId }))
         if (lastPackId == packId) lastPackId = null
@@ -188,7 +195,7 @@ class StickerStore(context: Context) {
                     val e = o.optJSONArray("emojis") ?: JSONArray()
                     StoredSticker(o.getString("id"), o.optBoolean("animated"),
                         List(e.length()) { e.getString(it) }, o.optLong("createdAt"),
-                        if (o.isNull("packId")) null else o.optString("packId"))
+                        if (o.isNull("packId")) null else o.optString("packId"), o.optBoolean("sound"))
                 }
             }.getOrDefault(emptyList())
             val packs = runCatching {
@@ -208,7 +215,7 @@ class StickerStore(context: Context) {
             st.stickers.forEach { s ->
                 a.put(JSONObject().put("id", s.id).put("animated", s.animated)
                     .put("emojis", JSONArray(s.emojis)).put("createdAt", s.createdAt)
-                    .put("packId", s.packId ?: JSONObject.NULL))
+                    .put("packId", s.packId ?: JSONObject.NULL).put("sound", s.sound))
             }
             val p = JSONArray()
             st.packs.forEach { k ->

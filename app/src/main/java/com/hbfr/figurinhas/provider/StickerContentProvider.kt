@@ -35,9 +35,11 @@ class StickerContentProvider : ContentProvider() {
             ALL_PACKS -> packCursor(uri, packs())
             ONE_PACK -> packCursor(uri, packs().filter { it.id == uri.lastPathSegment })
             PACK_STICKERS -> {
-                val c = MatrixCursor(arrayOf(STICKER_FILE_NAME, STICKER_EMOJI, STICKER_ACCESSIBILITY))
+                val c = MatrixCursor(arrayOf(STICKER_FILE_NAME, STICKER_EMOJI, STICKER_ACCESSIBILITY, STICKER_SOUND_FILE_NAME))
                 packs().firstOrNull { it.id == uri.lastPathSegment }?.stickers?.forEach {
-                    c.addRow(arrayOf(it.fileName, it.emojis.joinToString(","), null))
+                    // Som: só se o arquivo existe; um som que falta faria o WhatsApp recusar o pacote inteiro.
+                    val sound = it.soundFileName?.takeIf { n -> File(context!!.filesDir, "store/stickers/$n").length() > 0 }
+                    c.addRow(arrayOf(it.fileName, it.emojis.joinToString(","), null, sound))
                 }
                 c.setNotificationUri(context!!.contentResolver, uri)
                 c
@@ -92,7 +94,11 @@ class StickerContentProvider : ContentProvider() {
         ALL_PACKS -> "vnd.android.cursor.dir/vnd.$AUTHORITY.$METADATA"
         ONE_PACK -> "vnd.android.cursor.item/vnd.$AUTHORITY.$METADATA"
         PACK_STICKERS -> "vnd.android.cursor.dir/vnd.$AUTHORITY.$STICKERS"
-        ASSET -> if (uri.lastPathSegment?.endsWith(".png") == true) "image/png" else "image/webp"
+        ASSET -> when {
+            uri.lastPathSegment?.endsWith(".png") == true -> "image/png"
+            uri.lastPathSegment?.endsWith(".opus") == true -> "audio/ogg"
+            else -> "image/webp"
+        }
         else -> null
     }
 
@@ -126,6 +132,8 @@ class StickerContentProvider : ContentProvider() {
         const val STICKER_FILE_NAME = "sticker_file_name"
         const val STICKER_EMOJI = "sticker_emoji"
         const val STICKER_ACCESSIBILITY = "sticker_accessibility_text"
+        /** Som da figurinha (WhatsApp 2.26.48.10+). Versões antigas ignoram a coluna. */
+        const val STICKER_SOUND_FILE_NAME = "sticker_sound_file_name"
 
         fun notifyChanged(context: android.content.Context) {
             context.contentResolver.notifyChange(Uri.parse("content://$AUTHORITY/$METADATA"), null)

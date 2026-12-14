@@ -268,6 +268,12 @@ private fun StickerThumb(s: StoredSticker, store: StickerStore, onClick: () -> U
             val img by rememberThumbnail(store.stickerFile(s), sample = 2)
             img?.let { Image(it, null, Modifier.fillMaxSize().padding(3.dp)) }
         }
+        if (s.sound) {
+            Box(Modifier.align(Alignment.BottomEnd).padding(3.dp).size(18.dp).clip(CircleShape)
+                .background(Color(0xCC000000)), contentAlignment = Alignment.Center) {
+                Icon(painterResource(R.drawable.ic_volume), stringResource(R.string.sound_badge), Modifier.size(12.dp), tint = Color.White)
+            }
+        }
     }
 }
 
@@ -288,6 +294,22 @@ private fun StickerDialog(s: StoredSticker, store: StickerStore, onDismiss: () -
                 }
                 Spacer(Modifier.height(8.dp))
                 Text(s.emojis.joinToString(" "), style = MaterialTheme.typography.titleLarge)
+                if (s.sound) {
+                    val player = remember { android.media.MediaPlayer() }
+                    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { runCatching { player.release() } } }
+                    TextButton(onClick = {
+                        runCatching {
+                            player.reset()
+                            player.setDataSource(store.soundFile(s).absolutePath)
+                            player.prepare()
+                            player.start()
+                        }
+                    }) {
+                        Icon(painterResource(R.drawable.ic_volume), null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.sound_play))
+                    }
+                }
                 if (confirm) Text(stringResource(R.string.delete_sticker_q), modifier = Modifier.padding(top = 8.dp))
             }
         },

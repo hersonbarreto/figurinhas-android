@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 
 enum class PaywallReason(val title: Int) {
     General(R.string.pro_title_general), Animated(R.string.pro_title_animated), Background(R.string.pro_title_background),
-    Limit(R.string.pro_title_limit), Packs(R.string.pro_title_packs),
+    Limit(R.string.pro_title_limit), Packs(R.string.pro_title_packs), Sound(R.string.pro_title_sound),
 }
 
 @Composable
@@ -114,7 +114,7 @@ fun PaywallDialog(reason: PaywallReason, purchases: PurchaseManager, onDismiss: 
                 Spacer(Modifier.height(20.dp))
                 Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(cs.surfaceContainer).padding(horizontal = 16.dp, vertical = 8.dp)) {
                     val items = listOf(R.string.pro_f1 to R.string.pro_f1d, R.string.pro_f2 to R.string.pro_f2d,
-                        R.string.pro_f3 to R.string.pro_f3d, R.string.pro_f4 to R.string.pro_f4d)
+                        R.string.pro_f5 to R.string.pro_f5d, R.string.pro_f3 to R.string.pro_f3d, R.string.pro_f4 to R.string.pro_f4d)
                     items.forEachIndexed { i, (t, d) ->
                         Row(Modifier.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(32.dp).clip(CircleShape).background(cs.primaryContainer), contentAlignment = Alignment.Center) {

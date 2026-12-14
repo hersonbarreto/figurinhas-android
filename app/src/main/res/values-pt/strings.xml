@@ -146,4 +146,27 @@
     <string name="offer_title">Pro com %1$d%% de desconto</string>
     <string name="offer_until">Até %1$s</string>
     <string name="see_price">Ver preço</string>
+    <string name="tab_sound">Som</string>
+    <string name="pro_title_sound">Figurinha com som é do Pro</string>
+    <string name="pro_f5">Figurinhas com som</string>
+    <string name="pro_f5d">Sua voz, uma música ou o som do próprio vídeo</string>
+    <string name="sound_title">Som</string>
+    <string name="sound_body">Toca quando alguém toca na figurinha. Até 10 segundos.</string>
+    <string name="sound_from_video">Som do vídeo</string>
+    <string name="sound_record">Gravar voz</string>
+    <string name="sound_file">Escolher áudio</string>
+    <string name="sound_recording">Gravando… %1$s</string>
+    <string name="sound_stop">Parar</string>
+    <string name="sound_play">Ouvir</string>
+    <string name="sound_remove">Tirar o som</string>
+    <string name="sound_video_hint">Acompanha o trecho e a velocidade que você escolheu.</string>
+    <string name="sound_range">Parte do áudio</string>
+    <string name="sound_no_audio">Este vídeo não tem som</string>
+    <string name="sound_error">Não deu para ler este áudio</string>
+    <string name="sound_mic_denied">Permita o microfone para gravar sua voz</string>
+    <string name="sound_badge">Com som</string>
+    <string name="sound_needs_update">O som precisa do WhatsApp atualizado. Nas versões antigas, as figurinhas entram sem som.</string>
+    <string name="sound_selected_video">Usando o som do vídeo</string>
+    <string name="sound_selected_recorded">Voz gravada · %1$s</string>
+    <string name="sound_selected_file">Áudio · %1$s</string>
 </resources>

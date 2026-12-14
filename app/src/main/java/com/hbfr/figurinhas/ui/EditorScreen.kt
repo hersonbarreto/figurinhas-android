@@ -98,7 +98,15 @@ import kotlin.math.sin
 private val WHATSAPP_EMOJIS = listOf("😀", "😂", "🤣", "😍", "🥰", "😎", "😭", "😡", "😱", "🤔", "😴", "🥳", "👍", "🙏", "👏", "❤️", "🔥", "🎉", "💀", "🤡")
 
 
-private enum class Tab(val label: Int) { Trim(R.string.tab_trim), Adjust(R.string.tab_adjust), Background(R.string.tab_background), Text(R.string.tab_text), Emoji(R.string.tab_emoji) }
+private enum class Tab(val label: Int) { Trim(R.string.tab_trim), Adjust(R.string.tab_adjust), Background(R.string.tab_background), Text(R.string.tab_text), Emoji(R.string.tab_emoji), Sound(R.string.tab_sound) }
+
+/** De onde vem o som da figurinha. */
+private sealed interface SoundChoice {
+    /** Som do próprio vídeo, no trecho e velocidade escolhidos. */
+    data object Video : SoundChoice
+    class Recorded(val pcm: com.hbfr.figurinhas.media.AudioDecoder.Pcm) : SoundChoice
+    class FileAudio(val uri: Uri, val durationMs: Long) : SoundChoice
+}
 
 @Composable
 fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, onSaved: (String) -> Unit, onError: (String) -> Unit, onMessage: (String) -> Unit,
@@ -135,6 +143,62 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
     var progress by remember { mutableFloatStateOf(0f) }
     val emojis = remember { mutableStateListOf<String>() }
     var packId by remember { mutableStateOf<String?>(null) }
+
+    // Som (Pro).
+    var sound by remember { mutableStateOf<SoundChoice?>(null) }
+    var videoHasAudio by remember { mutableStateOf(false) }
+    var fileStart by remember { mutableLongStateOf(0L) }
+    var fileLength by remember { mutableLongStateOf(0L) }
+    var recording by remember { mutableStateOf(false) }
+    var recordedMs by remember { mutableLongStateOf(0L) }
+    var playing by remember { mutableStateOf(false) }
+    var soundBusy by remember { mutableStateOf(false) }
+    val preview = remember { com.hbfr.figurinhas.media.SoundPreview() }
+    DisposableEffect(Unit) { onDispose { preview.stop() } }
+    val soundError = stringResource(R.string.sound_error)
+    val micDenied = stringResource(R.string.sound_mic_denied)
+    val noAudio = stringResource(R.string.sound_no_audio)
+
+    /** O som pronto (mono 48 kHz), do jeito que vai para o arquivo. [videoLengthMs]: trecho do vídeo que virou animação. */
+    suspend fun soundPcm(videoLengthMs: Long = trimLength): FloatArray? = withContext(Dispatchers.Default) {
+        val E = com.hbfr.figurinhas.media.SoundEncoder
+        val D = com.hbfr.figurinhas.media.AudioDecoder
+        when (val c = sound) {
+            null -> null
+            SoundChoice.Video -> D.decode(context, input.uri, trimStart, videoLengthMs)?.let { E.prepare(it.mono, it.rate, speed) }
+            is SoundChoice.Recorded -> E.prepare(c.pcm.mono, c.pcm.rate)
+            is SoundChoice.FileAudio -> D.decode(context, c.uri, fileStart, fileLength)?.let { E.prepare(it.mono, it.rate) }
+        }
+    }
+
+    fun startRecording() {
+        recording = true
+        recordedMs = 0L
+        preview.stop(); playing = false
+        scope.launch {
+            val pcm = withContext(Dispatchers.IO) {
+                com.hbfr.figurinhas.media.VoiceRecorder.record(stop = { !recording }) { ms -> recordedMs = ms }
+            }
+            recording = false
+            if (pcm == null) onMessage(soundError) else sound = SoundChoice.Recorded(pcm)
+        }
+    }
+    val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok ->
+        if (ok) startRecording() else onMessage(micDenied)
+    }
+    val pickAudio = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.GetContent()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val dur = withContext(Dispatchers.IO) { com.hbfr.figurinhas.media.AudioDecoder.durationMs(context, uri) }
+            if (dur <= 0L) { onMessage(soundError); return@launch }
+            preview.stop(); playing = false
+            fileStart = 0L
+            fileLength = minOf(dur, com.hbfr.figurinhas.media.SoundEncoder.MAX_MS)
+            sound = SoundChoice.FileAudio(uri, dur)
+        }
+    }
     val loadError = stringResource(R.string.load_error)
     val tooBig = stringResource(R.string.too_big)
     val names = StickerStore.DefaultNames(
@@ -149,6 +213,7 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
             tab = Tab.Trim
             layout = StickerLayout(scale = StickerRenderer.fitScale(r.width, r.height))
             packId = store.suggestedPackId(animated = true)
+            videoHasAudio = withContext(Dispatchers.IO) { com.hbfr.figurinhas.media.AudioDecoder.hasAudio(context, uri) }
             strip = withContext(Dispatchers.IO) {
                 (0 until 10).mapNotNull { i -> r.thumbnail(r.durationMs * (2 * i + 1) / 20, 120) }
             }
@@ -249,11 +314,14 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
             Text(stringResource(R.string.editor_hint), style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp, bottom = 10.dp))
 
-            val tabs = if (animated) listOf(Tab.Trim, Tab.Adjust, Tab.Text, Tab.Emoji) else listOf(Tab.Adjust, Tab.Background, Tab.Text, Tab.Emoji)
+            val tabs = if (animated) listOf(Tab.Trim, Tab.Adjust, Tab.Text, Tab.Emoji, Tab.Sound) else listOf(Tab.Adjust, Tab.Background, Tab.Text, Tab.Emoji, Tab.Sound)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 tabs.forEachIndexed { i, t ->
                     SegmentedButton(tab == t, { tab = t; moveEmoji = t == Tab.Emoji && layout.emoji.isNotBlank() },
-                        SegmentedButtonDefaults.itemShape(i, tabs.size)) { Text(stringResource(t.label), maxLines = 1) }
+                        SegmentedButtonDefaults.itemShape(i, tabs.size), icon = {}) {
+                        Text(stringResource(t.label), maxLines = 1, style = MaterialTheme.typography.labelMedium,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -358,6 +426,41 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
                     OutlinedTextField(layout.bottomText, { layout = layout.copy(bottomText = it.take(60)) }, Modifier.fillMaxWidth(),
                         label = { Text(stringResource(R.string.bottom_text)) }, singleLine = true)
                 }
+                Tab.Sound -> SoundPanel(
+                    choice = sound, videoAvailable = animated && videoHasAudio, recording = recording, recordedMs = recordedMs,
+                    playing = playing, busy = soundBusy, fileStart = fileStart, fileLength = fileLength,
+                    onVideo = {
+                        if (!isPro) onPaywall(com.hbfr.figurinhas.purchases.PaywallReason.Sound)
+                        else if (!videoHasAudio) onMessage(noAudio)
+                        else { preview.stop(); playing = false; sound = SoundChoice.Video }
+                    },
+                    onRecord = {
+                        if (!isPro) onPaywall(com.hbfr.figurinhas.purchases.PaywallReason.Sound)
+                        else if (recording) recording = false
+                        else if (androidx.core.content.ContextCompat.checkSelfPermission(context, android.Manifest.permission.RECORD_AUDIO)
+                            == android.content.pm.PackageManager.PERMISSION_GRANTED) startRecording()
+                        else micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                    },
+                    onFile = {
+                        if (!isPro) onPaywall(com.hbfr.figurinhas.purchases.PaywallReason.Sound)
+                        else pickAudio.launch("audio/*")
+                    },
+                    onRange = { s0, l0 -> fileStart = s0; fileLength = l0; preview.stop(); playing = false },
+                    onPlay = {
+                        if (playing) { preview.stop(); playing = false }
+                        else {
+                            soundBusy = true
+                            scope.launch {
+                                val pcm = runCatching { soundPcm() }.getOrNull()
+                                soundBusy = false
+                                if (pcm == null || pcm.isEmpty()) { onMessage(soundError); return@launch }
+                                playing = true
+                                preview.play(pcm) { playing = false }
+                            }
+                        }
+                    },
+                    onRemove = { preview.stop(); playing = false; sound = null },
+                )
                 Tab.Emoji -> Panel {
                     OutlinedTextField(layout.emoji, { v ->
                         layout = layout.copy(emoji = v.take(8)); moveEmoji = v.isNotBlank()
@@ -404,13 +507,16 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
                     }
                     saving = true
                     progress = 0f
+                    preview.stop(); playing = false
                     scope.launch {
                         val l = layout
                         var note: String? = null
+                        var usedLength = trimLength
                         val webp = withContext(Dispatchers.Default) {
                             val r = reader
                             if (r != null) {
                                 val res = AnimatedWebP.encode(context, r, l, trimStart, trimLength, speed) { p -> progress = p }
+                                if (res != null) usedLength = res.sourceLengthMs
                                 if (res != null && res.sourceLengthMs + AnimatedWebP.STEP_MS < trimLength) {
                                     val secs = String.format(Locale.getDefault(), "%.1f", res.sourceLengthMs / speed / 1000f)
                                     note = context.getString(R.string.trimmed, secs)
@@ -422,8 +528,13 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
                             }
                         }
                         if (webp == null) { saving = false; onError(tooBig); return@launch }
+                        // Som só no Pro; se não der para gerar, salva sem som e avisa.
+                        val soundBytes = if (sound != null && isPro) runCatching {
+                            soundPcm(usedLength)?.let { com.hbfr.figurinhas.media.SoundEncoder.encode(it) }
+                        }.getOrNull() else null
+                        if (sound != null && isPro && soundBytes == null) note = listOfNotNull(note, soundError).joinToString(" ")
                         val saved = withContext(Dispatchers.IO) {
-                            store.add(webp, animated = animated, emojis = emojis.toList(), packId = packId, defaultNames = names)
+                            store.add(webp, animated = animated, emojis = emojis.toList(), packId = packId, defaultNames = names, sound = soundBytes)
                                 .also { StickerContentProvider.notifyChanged(context) }
                         }
                         val packName = store.state.value.packs.firstOrNull { it.id == saved.packId }?.name.orEmpty()
@@ -545,6 +656,78 @@ private fun TrimPanel(
     }
 }
 
+/** Som da figurinha: do vídeo, gravado ou de um arquivo. Até 10 s, toca quando alguém toca na figurinha. */
+@Composable
+private fun SoundPanel(
+    choice: SoundChoice?, videoAvailable: Boolean, recording: Boolean, recordedMs: Long, playing: Boolean, busy: Boolean,
+    fileStart: Long, fileLength: Long,
+    onVideo: () -> Unit, onRecord: () -> Unit, onFile: () -> Unit, onRange: (Long, Long) -> Unit,
+    onPlay: () -> Unit, onRemove: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    fun secs(ms: Long) = String.format(Locale.getDefault(), "%.1f s", ms / 1000f)
+    Panel {
+        Text(stringResource(R.string.sound_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.sound_body), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (videoAvailable) ToolTile(painterResource(R.drawable.ic_movie), R.string.sound_from_video, selected = choice == SoundChoice.Video, onClick = onVideo)
+            ToolTile(painterResource(if (recording) R.drawable.ic_stop else R.drawable.ic_mic), if (recording) R.string.sound_stop else R.string.sound_record,
+                selected = recording || choice is SoundChoice.Recorded, onClick = onRecord)
+            ToolTile(painterResource(R.drawable.ic_music), R.string.sound_file, selected = choice is SoundChoice.FileAudio, onClick = onFile)
+        }
+        if (recording) {
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.sound_recording, "${secs(recordedMs)} / ${secs(com.hbfr.figurinhas.media.SoundEncoder.MAX_MS)}"),
+                style = MaterialTheme.typography.bodyMedium, color = cs.error)
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { (recordedMs.toFloat() / com.hbfr.figurinhas.media.SoundEncoder.MAX_MS).coerceIn(0f, 1f) },
+                modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+        }
+        if (choice != null && !recording) {
+            Spacer(Modifier.height(12.dp))
+            when (choice) {
+                SoundChoice.Video -> {
+                    Text(stringResource(R.string.sound_selected_video), style = MaterialTheme.typography.bodyMedium)
+                    Text(stringResource(R.string.sound_video_hint), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                }
+                is SoundChoice.Recorded -> Text(stringResource(R.string.sound_selected_recorded,
+                    secs(choice.pcm.mono.size * 1000L / choice.pcm.rate)), style = MaterialTheme.typography.bodyMedium)
+                is SoundChoice.FileAudio -> {
+                    Text(stringResource(R.string.sound_selected_file, secs(fileLength)), style = MaterialTheme.typography.bodyMedium)
+                    if (choice.durationMs > 600L) {
+                        val dur = choice.durationMs.toFloat()
+                        val maxLen = com.hbfr.figurinhas.media.SoundEncoder.MAX_MS.toFloat()
+                        var range by remember(choice, fileStart, fileLength) {
+                            mutableStateOf(fileStart.toFloat()..(fileStart + fileLength).toFloat())
+                        }
+                        Text("${stringResource(R.string.sound_range)}: ${secs(range.start.toLong())} – ${secs(range.endInclusive.toLong())}",
+                            style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                        RangeSlider(value = range, valueRange = 0f..dur, onValueChange = { v ->
+                            var a = v.start; var b = v.endInclusive
+                            if (b - a > maxLen) { if (a != range.start) b = a + maxLen else a = b - maxLen }
+                            if (b - a < 500f) { if (a != range.start) a = (b - 500f).coerceAtLeast(0f) else b = (a + 500f).coerceAtMost(dur) }
+                            range = a..b
+                        }, onValueChangeFinished = { onRange(range.start.toLong(), (range.endInclusive - range.start).toLong()) })
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                androidx.compose.material3.FilledTonalButton(onClick = onPlay, enabled = !busy) {
+                    if (busy) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                    else Icon(painterResource(if (playing) R.drawable.ic_stop else R.drawable.ic_volume), null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(if (playing) R.string.sound_stop else R.string.sound_play))
+                }
+                TextButton(onClick = onRemove) { Text(stringResource(R.string.sound_remove), color = cs.error) }
+            }
+            Text(stringResource(R.string.sound_needs_update), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(top = 6.dp))
+        }
+    }
+}
+
 @Composable
 private fun Panel(content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
     Column(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.surfaceContainer).padding(14.dp)) {
@@ -553,10 +736,11 @@ private fun Panel(content: @Composable androidx.compose.foundation.layout.Column
 }
 
 @Composable
-private fun RowScope.ToolTile(icon: Painter, label: Int, onClick: () -> Unit) {
+private fun RowScope.ToolTile(icon: Painter, label: Int, selected: Boolean = false, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.weight(1f).height(64.dp).clip(MaterialTheme.shapes.medium).background(cs.surfaceContainerHigh).clickable(onClick = onClick),
+        Modifier.weight(1f).height(64.dp).clip(MaterialTheme.shapes.medium)
+            .background(if (selected) cs.primaryContainer else cs.surfaceContainerHigh).clickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
         Icon(icon, null, Modifier.size(22.dp), tint = cs.primary)
