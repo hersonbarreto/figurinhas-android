@@ -165,7 +165,13 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
         val D = com.hbfr.figurinhas.media.AudioDecoder
         when (val c = sound) {
             null -> null
-            SoundChoice.Video -> D.decode(context, input.uri, trimStart, videoLengthMs)?.let { E.prepare(it.mono, it.rate, speed) }
+            SoundChoice.Video -> {
+                // Mesmo trecho dos quadros, esticado para durar exatamente o que a animação dura no WhatsApp.
+                val frames = maxOf(1L, minOf(videoLengthMs, AnimatedWebP.maxSourceLength(speed)) / AnimatedWebP.STEP_MS)
+                val source = frames * AnimatedWebP.STEP_MS
+                val shown = frames * AnimatedWebP.frameDuration(speed)
+                D.decode(context, input.uri, trimStart, source)?.let { E.prepare(it.mono, it.rate, source.toFloat() / shown) }
+            }
             is SoundChoice.Recorded -> E.prepare(c.pcm.mono, c.pcm.rate)
             is SoundChoice.FileAudio -> D.decode(context, c.uri, fileStart, fileLength)?.let { E.prepare(it.mono, it.rate) }
         }
@@ -245,8 +251,10 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
         framesLoading = false
         old.forEach { it.recycle() }
     }
-    LaunchedEffect(frames, speed) {
+    var playToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(frames, speed, playToken) {
         if (frames.size < 2) return@LaunchedEffect
+        if (playToken > 0) frameIdx = 0
         while (true) {
             delay(AnimatedWebP.frameDuration(speed))
             frameIdx = (frameIdx + 1) % frames.size
@@ -455,6 +463,7 @@ fun EditorScreen(input: EditorInput, store: StickerStore, onBack: () -> Unit, on
                                 soundBusy = false
                                 if (pcm == null || pcm.isEmpty()) { onMessage(soundError); return@launch }
                                 playing = true
+                                playToken++ // a animação recomeça do primeiro quadro junto com o som
                                 preview.play(pcm) { playing = false }
                             }
                         }
